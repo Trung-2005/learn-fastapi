@@ -1,0 +1,1 @@
+Cách chạy app bằng câu lệnh: `uv run fastapi dev main.py`
