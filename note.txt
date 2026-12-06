@@ -1,0 +1,13 @@
+Part 4: Pydantic Schemas - Request and Response Validation
+  - Xác thực yêu cầu và phản hồi API bằng cách sử dụng Pydantic schemas
+
+BaseModel là một lớp cơ sở trong Pydantic, được sử dụng để định nghĩa các mô hình dữ liệu. Nó cung cấp các tính năng như xác thực dữ liệu, chuyển đổi kiểu dữ liệu và tạo ra các đối tượng Python từ dữ liệu JSON.
+Field thêm các ràng buộc và metadata cho các trường trong mô hình dữ liệu. Nó cho phép bạn xác định các thuộc tính như tên trường, kiểu dữ liệu, giá trị mặc định, ràng buộc độ dài, regex, v.v.
+ConfigDict là một lớp cấu hình trong Pydantic, được sử dụng để định nghĩa các tùy chọn cấu hình cho mô hình dữ liệu. Nó cho phép bạn tùy chỉnh cách mà Pydantic xử lý dữ liệu, ví dụ như cho phép hoặc không cho phép các trường bổ sung, định dạng ngày giờ, v.v.
+
+Note: Trong phần này, chúng ta sẽ tìm hiểu cách sử dụng Pydantic để xác thực yêu cầu và phản hồi API. Chúng ta sẽ tạo các mô hình dữ liệu bằng cách sử dụng BaseModel, thêm các ràng buộc và metadata cho các trường bằng Field, và tùy chỉnh cấu hình bằng ConfigDict. Điều này giúp đảm bảo rằng dữ liệu được gửi đến và nhận từ API là hợp lệ và tuân thủ các quy tắc đã định nghĩa.
+Schemas chỉ áp dụng cho các API endpoints, không áp dụng cho các route thông thường. Điều này có nghĩa là khi bạn định nghĩa các mô hình dữ liệu bằng Pydantic, chúng sẽ chỉ được sử dụng để xác thực dữ liệu trong các yêu cầu và phản hồi của API, và không ảnh hưởng đến các route khác trong ứng dụng của bạn.
+
+Khi request được gửi đến API, Pydantic sẽ tự động xác thực dữ liệu dựa trên các mô hình dữ liệu đã định nghĩa. Nếu dữ liệu không hợp lệ, Pydantic sẽ trả về một lỗi với thông tin chi tiết về các trường không hợp lệ. Điều này giúp giảm thiểu lỗi và đảm bảo rằng dữ liệu được xử lý đúng cách.
+(Đối với bài này Part 4, dữ liệu đang là giả lập nên những bài post sau khi tạo sẽ không được lưu trữ trong cơ sở dữ liệu, mà chỉ được giữ trong bộ nhớ tạm thời. Khi bạn gửi yêu cầu tạo bài post mới, dữ liệu sẽ được xác thực và nếu hợp lệ, nó sẽ được thêm vào danh sách posts trong bộ nhớ.
+Tuy nhiên, khi bạn khởi động lại ứng dụng hoặc gửi yêu cầu khác, dữ liệu này sẽ bị mất. Điều này có nghĩa là các bài post mới sẽ không tồn tại lâu dài và chỉ phục vụ cho mục đích thử nghiệm và học tập.)
