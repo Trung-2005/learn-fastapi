@@ -1,0 +1,11 @@
+{
+    "schema_version": 2,
+    "commit": "dddcaa4d33d7438fa99ea5b0a546fb766f65e831",
+    "indexed_at": "2026-12-06T17:32:46Z",
+    "project": "learn-fastapi",
+    "nodes": 84,
+    "edges": 197,
+    "original_size": 1703936,
+    "compressed_size": 17513,
+    "compression_level": 9
+}

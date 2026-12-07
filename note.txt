@@ -7,7 +7,25 @@ ConfigDict là một lớp cấu hình trong Pydantic, được sử dụng đ�
 
 Note: Trong phần này, chúng ta sẽ tìm hiểu cách sử dụng Pydantic để xác thực yêu cầu và phản hồi API. Chúng ta sẽ tạo các mô hình dữ liệu bằng cách sử dụng BaseModel, thêm các ràng buộc và metadata cho các trường bằng Field, và tùy chỉnh cấu hình bằng ConfigDict. Điều này giúp đảm bảo rằng dữ liệu được gửi đến và nhận từ API là hợp lệ và tuân thủ các quy tắc đã định nghĩa.
 Schemas chỉ áp dụng cho các API endpoints, không áp dụng cho các route thông thường. Điều này có nghĩa là khi bạn định nghĩa các mô hình dữ liệu bằng Pydantic, chúng sẽ chỉ được sử dụng để xác thực dữ liệu trong các yêu cầu và phản hồi của API, và không ảnh hưởng đến các route khác trong ứng dụng của bạn.
+=> file schemas.py
+  - Định nghĩa các mô hình dữ liệu bằng Pydantic
+  - Sử dụng BaseModel để tạo các lớp dữ liệu
+  - Thêm các ràng buộc và metadata cho các trường bằng Field
+  - Tùy chỉnh cấu hình bằng ConfigDict
 
 Khi request được gửi đến API, Pydantic sẽ tự động xác thực dữ liệu dựa trên các mô hình dữ liệu đã định nghĩa. Nếu dữ liệu không hợp lệ, Pydantic sẽ trả về một lỗi với thông tin chi tiết về các trường không hợp lệ. Điều này giúp giảm thiểu lỗi và đảm bảo rằng dữ liệu được xử lý đúng cách.
 (Đối với bài này Part 4, dữ liệu đang là giả lập nên những bài post sau khi tạo sẽ không được lưu trữ trong cơ sở dữ liệu, mà chỉ được giữ trong bộ nhớ tạm thời. Khi bạn gửi yêu cầu tạo bài post mới, dữ liệu sẽ được xác thực và nếu hợp lệ, nó sẽ được thêm vào danh sách posts trong bộ nhớ.
 Tuy nhiên, khi bạn khởi động lại ứng dụng hoặc gửi yêu cầu khác, dữ liệu này sẽ bị mất. Điều này có nghĩa là các bài post mới sẽ không tồn tại lâu dài và chỉ phục vụ cho mục đích thử nghiệm và học tập.)
+
+
+Part 5: Adding a Database - SQLAlchemy Models and Relationships
+file database.py
+  - Thiết lập cơ sở dữ liệu bằng SQLAlchemy
+  - Các phiên bản của SQLAlchemy và cách chúng ảnh hưởng đến việc định nghĩa các mô hình dữ liệu
+file models.py
+  - Định nghĩa các mô hình dữ liệu bằng SQLAlchemy
+  - Các mối quan hệ giữa các bảng trong cơ sở dữ liệu
+  - Sử dụng các trường khóa ngoại và quan hệ một-nhiều để liên kết các bảng
+
+  Pydantic schemas và SQLAlchemy models có thể được sử dụng cùng nhau để xác thực dữ liệu và lưu trữ dữ liệu trong cơ sở dữ liệu. Khi bạn nhận được dữ liệu từ yêu cầu API, bạn có thể sử dụng Pydantic schemas để xác thực dữ liệu trước khi lưu trữ nó vào cơ sở dữ liệu bằng SQLAlchemy models. Điều này giúp đảm bảo rằng dữ liệu được lưu trữ là hợp lệ và tuân thủ các quy tắc đã định nghĩa.
+  Khi Pydantic tuần tự hoá phản hồi, nó đã truy cập post.author và SQLAlchemy đã truy cập post.author. Điều này có thể dẫn đến lỗi "DetachedInstanceError" nếu phiên làm việc SQLAlchemy đã tự động tải dữ liệu người dùng liên quan.
