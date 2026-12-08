@@ -10,6 +10,11 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     pass
 
+class UserUpdate(UserBase):
+    username: str | None = Field(None, min_length=1, max_length=50, description="Tên người dùng")  # Tên người dùng, có thể để trống, độ dài từ 1 đến 50 ký tự
+    email: EmailStr | None = Field(None, description="Email của người dùng")  # Email của người dùng, có thể để trống
+    image_file: str | None = Field(None, description="Tên tệp hình ảnh của người dùng")  # Tên tệp hình ảnh của người dùng, có thể để trống
+
 class UserResponse(UserBase):
     model_config = ConfigDict(from_attributes=True)
 
@@ -43,6 +48,11 @@ class PostBase(BaseModel):
 class PostCreate(PostBase):
     # Lớp PostCreate kế thừa từ PostBase, dùng để tạo bài viết mới
     user_id: int # tempprary, sẽ được thay thế bằng user_id của người dùng đăng nhập trong phần xác thực người dùng (user authentication)
+
+class PostUpdate(PostBase):
+    title: str | None = Field(None, min_length=1, max_length=100, description="Tiêu đề bài viết")  # Tiêu đề bài viết, có thể để trống, độ dài từ 1 đến 100 ký tự
+    content: str | None = Field(None, min_length=1, description="Nội dung bài viết")  # Nội dung bài viết, có thể để trống, độ dài tối thiểu 1 ký tự
+
 
 class PostResponse(PostBase):
 

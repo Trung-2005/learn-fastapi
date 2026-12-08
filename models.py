@@ -12,7 +12,7 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    username: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    username: Mapped[str] = mapped_column(String(50), unique=True, nullable=False) # nullable=False có nghĩa là trường này không được để trống, unique=True có nghĩa là giá trị của trường này phải là duy nhất trong bảng
     email: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     image_file: Mapped[str | None] = mapped_column(
         String(200),
@@ -20,7 +20,7 @@ class User(Base):
         default=None,
     )
 
-    posts: Mapped[list[Post]] = relationship(back_populates="author")
+    posts: Mapped[list[Post]] = relationship(back_populates="author", cascade="all, delete-orphan") # cascade="all, delete-orphan" có nghĩa là khi một người dùng bị xóa, tất cả các bài viết của người dùng đó cũng sẽ bị xóa.
     # có thể thấy Post được sử dụng trước khi được định nghĩa, nhưng điều này không gây ra lỗi vì chúng ta đã sử dụng from __future__ import annotations, nhưng đối với Python 3.14 trở lên, chúng ta không cần phải sử dụng from __future__ import annotations nữa, vì Python 3.14 đã hỗ trợ forward reference một cách tự nhiên.
     # cho phép chúng ta sử dụng các kiểu dữ liệu chưa được định nghĩa tại thời điểm viết mã. Điều này giúp tránh lỗi khi các lớp tham chiếu lẫn nhau. (forward reference)
 
