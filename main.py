@@ -1,21 +1,36 @@
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request, HTTPException, status
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler
+)
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+# from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import models
 from database import Base, engine, get_db
 from schemas import PostCreate, PostResponse, PostUpdate, UserCreate, UserResponse, UserUpdate
 
-Base.metadata.create_all(bind=engine) # Tạo tất cả các bảng trong cơ sở dữ liệu dựa trên các mô hình đã định nghĩa trong SQLAlchemy
+# Base.metadata.create_all(bind=engine) # Tạo tất cả các bảng trong cơ sở dữ liệu dựa trên các mô hình đã định nghĩa trong SQLAlchemy
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Startup
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    yield
+    # Shutdown
+    await engine.dispose()
 
-app = FastAPI()
+
+app = FastAPI(lifespan=lifespan)
 
 app.mount("/static", StaticFiles(directory="static"), name="static") # thư mục static chứa các file tĩnh như CSS, JS, hình ảnh
 
@@ -28,8 +43,10 @@ templates = Jinja2Templates(directory="templates") # thư mục templates chứa
 
 @app.get("/", include_in_schema=False, name="home")
 @app.get("/posts", include_in_schema=False, name="posts")
-def home(request: Request, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(select(models.Post))
+async def home(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(
+        select(models.Post).options(selectinload(models.Post.author)),
+    )
     posts = result.scalars().all()
     return templates.TemplateResponse(
         request,
@@ -38,8 +55,13 @@ def home(request: Request, db: Annotated[Session, Depends(get_db)]):
     )
 
 @app.get("/posts/{post_id}", include_in_schema=False)
-def post_page(request: Request, post_id: int, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(select(models.Post).where(models.Post.id == post_id))
+async def post_page(
+    request: Request, post_id: int, db: Annotated[AsyncSession, Depends(get_db)]
+):
+    result = await db.execute(
+        select(models.Post)
+        .options(selectinload(models.Post.author))
+        .where(models.Post.id == post_id))
     post = result.scalars().first()
     if post:
         title = post.title[:20]
@@ -51,12 +73,12 @@ def post_page(request: Request, post_id: int, db: Annotated[Session, Depends(get
 
 ## user_posts_page
 @app.get("/users/{user_id}/posts", include_in_schema=False, name="user_posts")
-def user_posts_page(
+async def user_posts_page(
     request: Request,
     user_id: int,
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    result = db.execute(select(models.User).where(models.User.id == user_id))
+    result = await db.execute(select(models.User).where(models.User.id == user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(
@@ -64,12 +86,16 @@ def user_posts_page(
             detail=f"User with id {user_id} not found",
         )
 
-    # result = db.execute(select(models.Post).where(models.Post.user_id == user_id))
-    # posts = result.scalars().all()
+    result = await db.execute(
+        select(models.Post)
+        .options(selectinload(models.Post.author))
+        .where(models.Post.user_id == user_id)
+    )
+    posts = result.scalars().all()
     return templates.TemplateResponse(
         request,
         "user_posts.html",
-        {"posts": user.posts, "user": user, "title": f"{user.username}'s Posts"},
+        {"posts": posts, "user": user, "title": f"{user.username}'s Posts"},
     )
 
 
@@ -85,10 +111,10 @@ def get_users():
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_user(user: UserCreate, db: Annotated[Session, Depends(get_db)]):
+async def create_user(user: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]):
     # db là một phiên làm việc (session) với cơ sở dữ liệu, được tạo ra từ hàm get_db() trong database.py. Nó cho phép chúng ta thực hiện các thao tác với cơ sở dữ liệu như thêm, sửa, xóa và truy vấn dữ liệu.
     # 
-    result = db.execute(
+    result = await db.execute(
         select(models.User).where(models.User.username == user.username)
     )
     existing_user = result.scalars().first()  # Lấy người dùng đầu tiên từ kết quả truy vấn, nếu có
@@ -98,7 +124,7 @@ def create_user(user: UserCreate, db: Annotated[Session, Depends(get_db)]):
             detail=f"Username '{user.username}' is already taken."
         )
     # Email uniqueness check
-    result = db.execute(
+    result = await db.execute(
         select(models.User).where(models.User.email == user.email)
     )
     existing_email = result.scalars().first()  # Lấy email người dùng đầu tiên từ kết quả truy vấn, nếu có
@@ -112,14 +138,14 @@ def create_user(user: UserCreate, db: Annotated[Session, Depends(get_db)]):
         email=user.email,
     )
     db.add(new_user)
-    db.commit()
-    db.refresh(new_user)  # Làm mới đối tượng new_user để lấy dữ liệu
+    await db.commit()
+    await db.refresh(new_user)  # Làm mới đối tượng new_user để lấy dữ liệu
     return new_user
     # khi trả về new_user, FastAPI sẽ tự động chuyển đổi đối tượng SQLAlchemy này thành một đối tượng Pydantic (UserResponse) dựa trên cấu hình from_attributes=True trong model_config. Điều này giúp đảm bảo rằng dữ liệu trả về từ API sẽ tuân thủ theo cấu trúc và kiểu dữ liệu đã được định nghĩa trong schema. Nếu dữ liệu trả về không khớp với schema, FastAPI sẽ tự động trả về lỗi 500 Internal Server Error, giúp phát hiện sớm các vấn đề trong quá trình phát triển và bảo trì ứng dụng.
 
 @app.get("/api/users/{user_id}", response_model=UserResponse) # response_model=UserResponse chỉ định kiểu dữ liệu trả về là một đối tượng UserResponse
-def get_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(
+async def get_user(user_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(
         select(models.User).where(models.User.id == user_id)
     )
     user = result.scalars().first()  # Lấy người dùng đầu tiên từ kết quả truy vấn, nếu có
@@ -132,8 +158,8 @@ def get_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
 
 
 @app.get("/api/users/{user_id}/posts", response_model=list[PostResponse]) # response_model=list[PostResponse] chỉ định kiểu dữ liệu trả về là một danh sách các đối tượng PostResponse
-def get_user_posts(user_id: int, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(
+async def get_user_posts(user_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(
         select(models.User).where(models.User.id == user_id)
     )
     user = result.scalars().first()
@@ -142,16 +168,23 @@ def get_user_posts(user_id: int, db: Annotated[Session, Depends(get_db)]):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"User with id {user_id} not found."
         )
-    return user.posts  # Trả về danh sách các bài viết của người dùng, FastAPI sẽ tự động chuyển đổi danh sách các đối tượng SQLAlchemy này thành một danh sách các đối
+    result = await db.execute(
+        select(models.Post)
+        .options(selectinload(models.Post.author))
+        .where(models.Post.user_id == user_id),
+    )
+    posts = result.scalars().all()
+    return posts
+    # return user.posts  # Trả về danh sách các bài viết của người dùng, FastAPI sẽ tự động chuyển đổi danh sách các đối tượng SQLAlchemy này thành một danh sách các đối
 
 
 @app.patch("/api/users/{user_id}", response_model=UserResponse)
-def update_user(
+async def update_user(
     user_id: int,
     user_update: UserUpdate,
-    db: Annotated[Session, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    result = db.execute(select(models.User).where(models.User.id == user_id))
+    result = await db.execute(select(models.User).where(models.User.id == user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(
@@ -160,7 +193,7 @@ def update_user(
         )
 
     if user_update.username is not None and user_update.username != user.username:
-        result = db.execute(
+        result = await db.execute(
             select(models.User).where(models.User.username == user_update.username),
         )
         existing_user = result.scalars().first()
@@ -171,7 +204,7 @@ def update_user(
             )
 
     if user_update.email is not None and user_update.email != user.email:
-        result = db.execute(
+        result = await db.execute(
             select(models.User).where(models.User.email == user_update.email),
         )
         existing_email = result.scalars().first()
@@ -188,14 +221,14 @@ def update_user(
     if user_update.image_file is not None:
         user.image_file = user_update.image_file
 
-    db.commit()
-    db.refresh(user)
+    await db.commit()
+    await db.refresh(user)
     return user
 
 
 @app.delete("/api/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(select(models.User).where(models.User.id == user_id))
+async def delete_user(user_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(select(models.User).where(models.User.id == user_id))
     user = result.scalars().first()
     if not user:
         raise HTTPException(
@@ -203,14 +236,16 @@ def delete_user(user_id: int, db: Annotated[Session, Depends(get_db)]):
             detail="User not found",
         )
 
-    db.delete(user)
-    db.commit()
+    await db.delete(user)
+    await db.commit()
 
 
 # response_model đóng vai trò như một biện pháp bảo vệ, giúp đảm bảo rằng dữ liệu trả về từ API sẽ tuân thủ theo cấu trúc và kiểu dữ liệu đã được định nghĩa trong schema. Nếu dữ liệu trả về không khớp với schema, FastAPI sẽ tự động trả về lỗi 500 Internal Server Error, giúp phát hiện sớm các vấn đề trong quá trình phát triển và bảo trì ứng dụng.
 @app.get("/api/posts", response_model=list[PostResponse]) # response_model=list[PostResponse] chỉ định kiểu dữ liệu trả về là một danh sách các đối tượng PostResponse
-def get_posts(db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(select(models.Post))
+async def get_posts(db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(
+        select(models.Post).options(selectinload(models.Post.author)),
+    )
     posts = result.scalars().all()
     return posts
 
@@ -221,8 +256,10 @@ def get_posts(db: Annotated[Session, Depends(get_db)]):
     response_model=PostResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def create_post(post: PostCreate, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(select(models.User).where(models.User.id == post.user_id))
+async def create_post(post: PostCreate, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(
+        select(models.User).where(models.User.id == post.user_id)
+    )
     user = result.scalars().first()
     if not user:
         raise HTTPException(
@@ -236,14 +273,18 @@ def create_post(post: PostCreate, db: Annotated[Session, Depends(get_db)]):
         user_id=post.user_id,
     )
     db.add(new_post)
-    db.commit()
-    db.refresh(new_post)
+    await db.commit()
+    await db.refresh(new_post, attribute_names=["author"])
     return new_post
 
 
 @app.get("/api/posts/{post_id}", response_model=PostResponse) # response_model=PostResponse chỉ định kiểu dữ liệu trả về là một đối tượng PostResponse
-def get_post(post_id: int, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(select(models.Post).where(models.Post.id == post_id))
+async def get_post(post_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(
+        select(models.Post)
+        .options(selectinload(models.Post.author)) #
+        .where(models.Post.id == post_id),
+    )
     post = result.scalars().first()
     if post is None:
         raise HTTPException(
@@ -253,12 +294,12 @@ def get_post(post_id: int, db: Annotated[Session, Depends(get_db)]):
     return post
 
 @app.put("/api/posts/{post_id}", response_model=PostResponse)
-def update_post_full(
+async def update_post_full(
     post_id: int,
     post_data: PostCreate,
-    db: Annotated[Session, Depends(get_db)]
+    db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    result = db.execute(select(models.Post).where(models.Post.id == post_id))
+    result = await db.execute(select(models.Post).where(models.Post.id == post_id))
     post = result.scalars().first()
     if post is None:
         raise HTTPException(
@@ -267,7 +308,7 @@ def update_post_full(
         )
 
     if post.user_id != post_data.user_id:
-        result = db.execute(
+        result = await db.execute(
             select(models.User).where(models.User.id == post_data.user_id)
         )
         user = result.scalars().first()
@@ -285,18 +326,18 @@ def update_post_full(
     post.content = post_data.content
     post.user_id = post_data.user_id
 
-    db.commit() 
-    db.refresh(post)
+    await db.commit() 
+    await db.refresh(post, attribute_names=["author"])
     return post
 
 
 @app.patch("/api/posts/{post_id}", response_model=PostResponse)
-def update_post_partial(
+async def update_post_partial(
     post_id: int,
     post_data: PostUpdate,
-    db: Annotated[Session, Depends(get_db)]
+    db: Annotated[AsyncSession, Depends(get_db)]
 ):
-    result = db.execute(select(models.Post).where(models.Post.id == post_id))
+    result = await db.execute(select(models.Post).where(models.Post.id == post_id))
     post = result.scalars().first()
     if post is None:
         raise HTTPException(
@@ -308,13 +349,13 @@ def update_post_partial(
     for field, value in update_data.items():
         setattr(post, field, value) # Cập nhật các trường của post với dữ liệu mới
 
-    db.commit() 
-    db.refresh(post)
+    await db.commit()
+    await db.refresh(post, attribute_names=["author"])
     return post
 
 @app.delete("/api/posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_post(post_id: int, db: Annotated[Session, Depends(get_db)]):
-    result = db.execute(select(models.Post).where(models.Post.id == post_id))
+async def delete_post(post_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
+    result = await db.execute(select(models.Post).where(models.Post.id == post_id))
     post = result.scalars().first()
     if not post:
         raise HTTPException(
@@ -322,23 +363,30 @@ def delete_post(post_id: int, db: Annotated[Session, Depends(get_db)]):
             detail=f"Post with id {post_id} not found."
         )
 
-    db.delete(post)
-    db.commit()
+    await db.delete(post)
+    await db.commit()
+
+
+
+    
+# =========================================================================================
+
+
+
+
 
 ## StarletteHTTPException Handler
 @app.exception_handler(StarletteHTTPException)
-def general_http_exception_handler(request: Request, exception: StarletteHTTPException):
+async def general_http_exception_handler(request: Request, exception: StarletteHTTPException):
+
+    if request.url.path.startswith("/api"): 
+        return await http_exception_handler(request, exception)
+
     message = (
         exception.detail
         if exception.detail
         else "An error occurred. Please check your request and try again."
     )
-
-    if request.url.path.startswith("/api"):
-        return JSONResponse(
-            status_code=exception.status_code,
-            content={"detail": message},
-        )
     return templates.TemplateResponse(
         request,
         "error.html",
@@ -353,12 +401,9 @@ def general_http_exception_handler(request: Request, exception: StarletteHTTPExc
 
 ### RequestValidationError Handler
 @app.exception_handler(RequestValidationError)
-def validation_exception_handler(request: Request, exception: RequestValidationError):
+async def validation_exception_handler(request: Request, exception: RequestValidationError):
     if request.url.path.startswith("/api"):
-        return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            content={"detail": exception.errors()},
-        )
+        return await request_validation_exception_handler(request, exception)
     
     return templates.TemplateResponse(
         request,

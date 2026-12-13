@@ -29,3 +29,7 @@ file models.py
 
   Pydantic schemas và SQLAlchemy models có thể được sử dụng cùng nhau để xác thực dữ liệu và lưu trữ dữ liệu trong cơ sở dữ liệu. Khi bạn nhận được dữ liệu từ yêu cầu API, bạn có thể sử dụng Pydantic schemas để xác thực dữ liệu trước khi lưu trữ nó vào cơ sở dữ liệu bằng SQLAlchemy models. Điều này giúp đảm bảo rằng dữ liệu được lưu trữ là hợp lệ và tuân thủ các quy tắc đã định nghĩa.
   Khi Pydantic tuần tự hoá phản hồi, nó đã truy cập post.author và SQLAlchemy đã truy cập post.author. Điều này có thể dẫn đến lỗi "DetachedInstanceError" nếu phiên làm việc SQLAlchemy đã tự động tải dữ liệu người dùng liên quan.
+
+Hai thư viện cài trong Part 7:
+  aiosqlite
+  greenlet
