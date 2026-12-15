@@ -33,3 +33,5 @@ file models.py
 Hai thư viện cài trong Part 7:
   aiosqlite
   greenlet
+
+Part 9: Việc sắp xếp dữ liệu nên được xử lý từ phía backend (máy chủ), trong csdl bằng mệnh đề ORDER BY
